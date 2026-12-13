@@ -62,7 +62,7 @@ public static class ReflectionUtil
     {
         ArgumentNullException.ThrowIfNull(type);
 
-        KeyValuePair<string, string>[] constants = _constantCache.GetOrAdd(type, _ =>
+        if (!_constantCache.TryGetValue(type, out KeyValuePair<string, string>[]? constants))
         {
             FieldInfo[] fields = type.GetFields(BindingFlags.Public | BindingFlags.Static);
             var values = new List<KeyValuePair<string, string>>(fields.Length);
@@ -75,8 +75,8 @@ public static class ReflectionUtil
                 values.Add(new KeyValuePair<string, string>(field.Name, value));
             }
 
-            return values.ToArray();
-        });
+            constants = _constantCache.GetOrAdd(type, values.ToArray());
+        }
 
         var constantsDictionary = new Dictionary<string, string>(constants.Length);
         for (var i = 0; i < constants.Length; i++)
