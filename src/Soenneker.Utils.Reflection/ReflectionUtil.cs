@@ -1,7 +1,7 @@
 using System.Diagnostics.CodeAnalysis;
 using System;
 using System.Collections.Generic;
-using System.Collections.Concurrent;
+using System.Runtime.CompilerServices;
 using System.Reflection;
 
 namespace Soenneker.Utils.Reflection;
@@ -11,7 +11,7 @@ namespace Soenneker.Utils.Reflection;
 /// </summary>
 public static class ReflectionUtil
 {
-    private static readonly ConcurrentDictionary<Type, KeyValuePair<string, string>[]> _constantCache = new();
+    private static readonly ConditionalWeakTable<Type, Dictionary<string, string>> _constantCache = new();
 
     /// <summary>
     /// Retrieves a dictionary containing the names and values of all public constant fields
@@ -62,26 +62,23 @@ public static class ReflectionUtil
     {
         ArgumentNullException.ThrowIfNull(type);
 
-        if (!_constantCache.TryGetValue(type, out KeyValuePair<string, string>[]? constants))
+        if (!_constantCache.TryGetValue(type, out Dictionary<string, string>? constants))
         {
             FieldInfo[] fields = type.GetFields(BindingFlags.Public | BindingFlags.Static);
-            var values = new List<KeyValuePair<string, string>>(fields.Length);
+            var values = new Dictionary<string, string>();
 
             foreach (FieldInfo field in fields)
             {
-                if (!field.IsLiteral || field.IsInitOnly || field.GetValue(null) is not string value)
+                if (!field.IsLiteral || field.IsInitOnly || field.FieldType != typeof(string) || field.GetRawConstantValue() is not string value)
                     continue;
 
-                values.Add(new KeyValuePair<string, string>(field.Name, value));
+                values.Add(field.Name, value);
             }
 
-            constants = _constantCache.GetOrAdd(type, values.ToArray());
+            constants = _constantCache.GetOrAdd(type, values);
         }
 
-        var constantsDictionary = new Dictionary<string, string>(constants.Length);
-        for (var i = 0; i < constants.Length; i++)
-            constantsDictionary.Add(constants[i].Key, constants[i].Value);
-
-        return constantsDictionary;
+        // The caller owns a mutable copy. Dictionary can copy the cached entry hashes directly.
+        return new Dictionary<string, string>(constants);
     }
 }
