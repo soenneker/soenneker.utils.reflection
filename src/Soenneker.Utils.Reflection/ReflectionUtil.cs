@@ -63,22 +63,36 @@ public static class ReflectionUtil
         ArgumentNullException.ThrowIfNull(type);
 
         if (!_constantCache.TryGetValue(type, out Dictionary<string, string>? constants))
-        {
-            FieldInfo[] fields = type.GetFields(BindingFlags.Public | BindingFlags.Static);
-            var values = new Dictionary<string, string>();
+            constants = CacheConstants(type);
 
+        // Each caller owns a mutable copy.
+        return new Dictionary<string, string>(constants);
+    }
+
+    private static Dictionary<string, string> CacheConstants([DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicFields)] Type type)
+    {
+        FieldInfo[] fields = type.GetFields(BindingFlags.Public | BindingFlags.Static);
+        // A dictionary's initial buckets already cover up to three entries.
+        int capacity = 0;
+        if (fields.Length > 3)
+        {
             foreach (FieldInfo field in fields)
             {
-                if (!field.IsLiteral || field.IsInitOnly || field.FieldType != typeof(string) || field.GetRawConstantValue() is not string value)
-                    continue;
-
-                values.Add(field.Name, value);
+                if (field.IsLiteral && !field.IsInitOnly && field.FieldType == typeof(string))
+                    capacity++;
             }
-
-            constants = _constantCache.GetOrAdd(type, values);
         }
 
-        // The caller owns a mutable copy. Dictionary can copy the cached entry hashes directly.
-        return new Dictionary<string, string>(constants);
+        var values = new Dictionary<string, string>(capacity);
+
+        foreach (FieldInfo field in fields)
+        {
+            if (!field.IsLiteral || field.IsInitOnly || field.FieldType != typeof(string) || field.GetRawConstantValue() is not string value)
+                continue;
+
+            values.Add(field.Name, value);
+        }
+
+        return _constantCache.GetOrAdd(type, values);
     }
 }
