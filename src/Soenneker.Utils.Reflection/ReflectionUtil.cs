@@ -26,7 +26,14 @@ public static class ReflectionUtil
     /// </remarks>
     public static Dictionary<string, string> GetConstantsFromType<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicFields)] T>()
     {
-        return InternalGetConstantsFromType(typeof(T));
+        Dictionary<string, string>? constants = ConstantCache<T>.Values;
+        if (constants is null)
+        {
+            constants = GetCachedConstants(typeof(T));
+            ConstantCache<T>.Values = constants;
+        }
+
+        return new Dictionary<string, string>(constants);
     }
 
     /// <summary>
@@ -43,7 +50,7 @@ public static class ReflectionUtil
     /// </remarks>
     public static Dictionary<string, string> GetConstantsFromType([DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicFields)] Type type)
     {
-        return InternalGetConstantsFromType(type);
+        return new Dictionary<string, string>(GetCachedConstants(type));
     }
 
     /// <summary>
@@ -58,7 +65,7 @@ public static class ReflectionUtil
     /// This method performs the core extraction logic. It only includes public, static, literal constants
     /// of type <see cref="string"/>. Fields that are not constants or are not of type <see cref="string"/> are ignored.
     /// </remarks>
-    private static Dictionary<string, string> InternalGetConstantsFromType([DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicFields)] Type type)
+    private static Dictionary<string, string> GetCachedConstants([DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicFields)] Type type)
     {
         ArgumentNullException.ThrowIfNull(type);
 
@@ -66,7 +73,7 @@ public static class ReflectionUtil
             constants = CacheConstants(type);
 
         // Each caller owns a mutable copy.
-        return new Dictionary<string, string>(constants);
+        return constants;
     }
 
     private static Dictionary<string, string> CacheConstants([DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicFields)] Type type)
